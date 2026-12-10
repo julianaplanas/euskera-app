@@ -104,6 +104,10 @@ code{background:var(--card);padding:1px 5px;border:1px solid var(--line)}
 <div class="row"><input id="q" placeholder="Buscar…"><button class="ghost" id="search">Buscar</button></div>
 <div class="wrap"><table id="t"></table></div>
 <p class="msg" id="m2"></p>
+<h2>Intentos de acceso <small>quién pidió un código y si llegó a entrar · aquí sí aparece quien lo intentó y no lo consiguió</small></h2>
+<div class="row"><input id="ldays" type="number" value="30" style="width:80px" title="días"><span class="sub">días</span><button class="ghost" id="lgo">Ver</button></div>
+<div class="wrap"><table id="lt"></table></div>
+<p class="msg" id="lm"></p>
 </section>
 <section class="tab" id="tab-dinero">
 <h2>Premium <small>suscripciones, conversión y últimos 30 días</small></h2>
@@ -183,6 +187,17 @@ async function load(){
     await users(); gifts(); expenses(); backups(); review();
   }catch(e){ $("m1").textContent=e.message; $("m1").className="msg err"; }
 }
+async function logins(){
+  $("lm").textContent="Cargando…";
+  try{
+    const d=await api("logins?days="+(Number($("ldays").value)||30));
+    const f=t=>t?new Date(t).toLocaleString("es-ES",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"–";
+    $("lt").innerHTML=`<tr><th>Correo</th><th>Códigos</th><th>Primero</th><th>Último</th><th>Entró</th><th>Fallos</th><th>IP</th></tr>`+
+      (d.rows.length?d.rows.map(r=>`<tr><td>${esc(r.email)}</td><td class="n">${r.tries}</td><td>${f(r.first_at)}</td><td>${f(r.last_at)}</td><td>${r.user_id?'<b style="color:#1b7a3d">sí</b>':(r.used?'<span class="sub">código ok, sin alta</span>':'<b style="color:#c1281e">no</b>')}</td><td class="n">${r.attempts||0}</td><td class="sub">${esc(r.ip||"–")}</td></tr>`).join("")
+                     :`<tr><td colspan="7" class="sub">Nadie ha pedido un código en esos días.</td></tr>`);
+    $("lm").textContent=`${d.rows.length} correos distintos en ${d.days} días.`;
+  }catch(e){ $("lm").textContent=e.message; }
+}
 async function users(){
   const list=await api("users"+($("q").value.trim()?"?q="+encodeURIComponent($("q").value.trim()):""));
   $("t").innerHTML=`<tr><th>Nombre</th><th>Correo</th><th>Alta</th><th>Visto</th><th>Premium</th><th>Firmes</th><th>Estudio</th><th>XP</th><th>🔥</th><th></th></tr>`+list.map(u=>`<tr><td>${esc(u.name)}${u.profile.town?` <span class="sub">· ${esc(u.profile.town)}</span>`:""}</td><td>${esc(u.email)}</td><td>${u.created_at.slice(0,10)}</td><td>${u.last_seen||"–"}</td><td>${u.premium&&u.premium.active?`<b style="color:#1b7a3d">${u.premium.until}</b> <span class="sub">${u.premium.src||""}${u.premium.cancels?" · cancela":""}</span>`:"–"}</td><td class="n">${u.items.consolidated}</td><td>${u.items.learned}</td><td>${u.xp}</td><td>${u.streak}</td><td><button class="danger sm" data-del="${u.id}" data-name="${esc(u.name)}">Borrar</button></td></tr>`).join("");
@@ -202,6 +217,7 @@ async function backups(){ try{ const b=await api("backups"); $("backups").innerH
 $("bkrun").onclick=async()=>{ $("bkrun").disabled=true; try{ await api("backups/run",{}); await backups(); }catch(e){ $("m5").textContent=e.message; } $("bkrun").disabled=false; };
 $("xadd").onclick=async()=>{ try{ await api("expenses",{day:$("xday").value,concept:$("xconcept").value,amount:$("xamount").value,currency:$("xcur").value,recurring:$("xrec").value}); $("xconcept").value=""; $("xamount").value=""; $("m4").textContent="Añadido."; $("m4").className="msg ok"; expenses(); }catch(e){ $("m4").textContent=e.message; $("m4").className="msg err"; } };
 $("search").onclick=users; $("q").onkeydown=e=>{ if(e.key==="Enter") users(); };
+$("lgo").onclick=logins;
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="tab-"+b.dataset.tab));

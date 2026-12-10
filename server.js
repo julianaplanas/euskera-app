@@ -737,6 +737,20 @@ function admin(req, res, next) {
   if (!given || given.length !== key.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(key))) { f.n++; f.t = f.t || now; ADMIN_FAILS.set(ip, f); if (f.n === 20) console.error(`Admin: IP ${ip} bloqueada una hora por intentos fallidos`); return res.status(403).json({ error: "Clave incorrecta." }); }
   next();
 }
+// Intentos de acceso: quién pidió un código y si llegó a entrar. Sirve para distinguir
+// "no abrieron la app" de "lo intentaron y el correo no les llegó", que desde la lista
+// de usuarios no se ve: ahí solo aparece quien completó el alta entera.
+app.get("/api/admin/logins", admin, (req, res) => {
+  const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
+  const since = Date.now() - days * 86400000;
+  const rows = db.prepare(`SELECT lc.email AS email, COUNT(*) AS tries, MAX(lc.created_at) AS last_at,
+      MIN(lc.created_at) AS first_at, MAX(lc.used) AS used, MAX(lc.attempts) AS attempts,
+      (SELECT ip FROM login_codes WHERE email = lc.email ORDER BY id DESC LIMIT 1) AS ip,
+      (SELECT id FROM users WHERE email = lc.email) AS user_id
+    FROM login_codes lc WHERE lc.created_at > ? GROUP BY lc.email ORDER BY last_at DESC LIMIT 300`).all(since);
+  res.json({ days, rows });
+});
+
 app.get("/api/admin/users", admin, (req, res) => {
   const q = String(req.query.q || "").trim().toLowerCase();
   const rows = q ? db.prepare("SELECT * FROM users WHERE lower(name) LIKE ? OR email LIKE ? ORDER BY created_at DESC LIMIT 200").all("%" + q + "%", "%" + q + "%")
